@@ -1,0 +1,11 @@
+* text=auto
+
+*.ts linguist-language=TypeScript
+*.tsx linguist-language=TypeScript
+*.mjs linguist-language=JavaScript
+*.rs linguist-language=Rust
+*.css linguist-language=CSS
+*.html linguist-language=HTML
+
+package-lock.json -linguist-detectable
+Cargo.lock -linguist-detectable

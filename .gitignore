@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.vs/
+x64/
+*.user
+*.suo
+*.log
+src-tauri/target/
+src-tauri/gen/

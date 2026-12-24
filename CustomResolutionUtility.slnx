@@ -1,0 +1,84 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="CustomResolutionUtility.vcxproj" Id="8e1c6a52-4b7d-4e8a-9a2f-3c5d6e7f8a9b" />
+  <Folder Name="/Root/">
+    <File Path="README.md" />
+    <File Path="LICENSE" />
+    <File Path="AGENTS.md" />
+    <File Path="package.json" />
+    <File Path="vite.config.ts" />
+    <File Path="tsconfig.json" />
+    <File Path="index.html" />
+    <File Path=".gitignore" />
+  </Folder>
+  <Folder Name="/Frontend/">
+    <File Path="src/main.tsx" />
+    <File Path="src/real/RealApp.tsx" />
+    <File Path="src/types.ts" />
+    <File Path="src/vite-env.d.ts" />
+  </Folder>
+  <Folder Name="/Frontend/Components/">
+    <File Path="src/components/TitleBar.tsx" />
+    <File Path="src/components/Logo.tsx" />
+    <File Path="src/components/MonitorSelector.tsx" />
+    <File Path="src/components/StandardCatalog.tsx" />
+    <File Path="src/components/panels.tsx" />
+    <File Path="src/components/PanelActions.tsx" />
+    <File Path="src/components/Modal.tsx" />
+    <File Path="src/components/ConfirmDialog.tsx" />
+    <File Path="src/components/ApplyModeModal.tsx" />
+    <File Path="src/components/DetailedResolutionModal.tsx" />
+    <File Path="src/components/StandardResolutionModal.tsx" />
+    <File Path="src/components/ExtensionBlockModal.tsx" />
+    <File Path="src/components/PropertiesModal.tsx" />
+    <File Path="src/components/ExportModal.tsx" />
+    <File Path="src/components/ImportModal.tsx" />
+    <File Path="src/components/RestartDriverModal.tsx" />
+    <File Path="src/components/NumberField.tsx" />
+    <File Path="src/components/TimingDiagram.tsx" />
+    <File Path="src/components/Toast.tsx" />
+  </Folder>
+  <Folder Name="/Frontend/Logic/">
+    <File Path="src/lib/timing.ts" />
+    <File Path="src/lib/slots.ts" />
+    <File Path="src/lib/format.ts" />
+    <File Path="src/lib/id.ts" />
+    <File Path="src/lib/display.ts" />
+    <File Path="src/lib/edid.ts" />
+    <File Path="src/lib/import.ts" />
+    <File Path="src/lib/realApi.ts" />
+    <File Path="src/lib/realApply.ts" />
+    <File Path="src/lib/realLoad.ts" />
+    <File Path="src/lib/tauri.ts" />
+    <File Path="src/lib/exit.ts" />
+    <File Path="src/data/blocks.ts" />
+  </Folder>
+  <Folder Name="/Frontend/Styles/">
+    <File Path="src/styles/index.css" />
+    <File Path="src/styles/base.css" />
+    <File Path="src/styles/shell.css" />
+    <File Path="src/styles/modals.css" />
+    <File Path="src/styles/real.css" />
+  </Folder>
+  <Folder Name="/Backend/">
+    <File Path="src-tauri/Cargo.toml" />
+    <File Path="src-tauri/Cargo.lock" />
+    <File Path="src-tauri/build.rs" />
+    <File Path="src-tauri/real.manifest.xml" />
+    <File Path="src-tauri/tauri.conf.json" />
+    <File Path="src-tauri/capabilities/default.json" />
+    <File Path="src-tauri/src/main.rs" />
+    <File Path="src-tauri/src/lib.rs" />
+    <File Path="src-tauri/src/real.rs" />
+    <File Path="src-tauri/examples/probe.rs" />
+  </Folder>
+  <Folder Name="/Scripts/">
+    <File Path="scripts/build-release.mjs" />
+    <File Path="scripts/timing-check.ts" />
+  </Folder>
+  <Folder Name="/Assets/">
+    <File Path="assets/logo.svg" />
+  </Folder>
+</Solution>
