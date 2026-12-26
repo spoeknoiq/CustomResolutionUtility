@@ -1,6 +1,6 @@
 [package]
 name = "custom-resolution-utility"
-version = "2.0.0"
+version = "2.0.1"
 description = "Custom Resolution Utility interface with a Windows registry / EDID backend"
 authors = ["CustomResolutionUtility"]
 edition = "2021"

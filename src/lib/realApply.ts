@@ -11,12 +11,6 @@ import {
 import type { RealRuntime } from './realLoad';
 import { fitData } from './slots';
 
-function withLockedIdentity(monitor: Monitor, state: DisplayState): Monitor {
-  const hardwareId = state.displayId.toUpperCase();
-  if (monitor.properties.deviceId === hardwareId) return monitor;
-  return { ...monitor, properties: { ...monitor.properties, deviceId: hardwareId } };
-}
-
 export function draftFromMonitor(state: DisplayState, monitor: Monitor): DraftEdits {
   const fitted = fitData(monitor);
   const props = propertiesStateFrom(
@@ -68,7 +62,7 @@ export async function applyRealChanges(
   for (const rawMonitor of draft) {
     const state = runtime.states[rawMonitor.id];
     if (!state) continue;
-    const monitor = withLockedIdentity(rawMonitor, state);
+    const monitor = rawMonitor;
     const deleted = deletedIds.has(monitor.id);
     const fitted = fitData(monitor);
     const plan = planSave(state, deleted ? null : draftFromMonitor(state, monitor), deleted);

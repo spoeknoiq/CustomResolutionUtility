@@ -64,7 +64,8 @@ export function PropertiesModal({ monitor, real = false, extRange = false, onClo
     return list;
   }, [value, real, extRange]);
 
-  const reset = () => setValue(cloneData(monitor.loaded.properties));
+  // Reset restores the monitor's original hardware EDID values, not the last saved override.
+  const reset = () => setValue(cloneData(monitor.factory.properties));
 
   const includedDescriptors =
     (value.includeName && value.name.trim() ? 1 : 0) +
@@ -124,12 +125,6 @@ export function PropertiesModal({ monitor, real = false, extRange = false, onClo
                 maxLength={7}
                 spellCheck={false}
                 autoComplete="off"
-                disabled={real}
-                title={
-                  real
-                    ? 'Device ID is locked to the monitor hardware ID so Windows does not create a ghost monitor.'
-                    : undefined
-                }
                 onChange={(event) =>
                   setField('deviceId', event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7))
                 }
@@ -138,17 +133,13 @@ export function PropertiesModal({ monitor, real = false, extRange = false, onClo
                 type="button"
                 className="btn btn--ghost btn--sm"
                 onClick={reset}
-                title="Restore the properties loaded at startup"
+                title="Restore the monitor's original hardware properties"
               >
                 <RotateCcw size={13} />
                 Reset
               </button>
             </div>
-            <span className="field__hint">
-              {real
-                ? `Locked to ${value.deviceId} (hardware ID) to avoid ghost monitors in Device Manager`
-                : '3 letters (manufacturer) + 4 hex digits — e.g. SAM7081'}
-            </span>
+            <span className="field__hint">3 letters (manufacturer) + 4 hex digits — e.g. SAM7081</span>
           </div>
 
           <div className="field">
@@ -185,7 +176,14 @@ export function PropertiesModal({ monitor, real = false, extRange = false, onClo
                 maxLength={13}
                 spellCheck={false}
                 autoComplete="off"
-                onChange={(event) => setField('name', event.target.value.slice(0, 13))}
+                onChange={(event) => {
+                  const next = event.target.value.slice(0, 13);
+                  setValue((previous) => ({
+                    ...previous,
+                    name: next,
+                    includeName: next.length > 0 ? true : previous.includeName,
+                  }));
+                }}
               />
               <span className="field__hint">13 characters max · {value.name.length}/13</span>
             </div>
@@ -210,7 +208,14 @@ export function PropertiesModal({ monitor, real = false, extRange = false, onClo
                 maxLength={13}
                 spellCheck={false}
                 autoComplete="off"
-                onChange={(event) => setField('serial', event.target.value.slice(0, 13))}
+                onChange={(event) => {
+                  const next = event.target.value.slice(0, 13);
+                  setValue((previous) => ({
+                    ...previous,
+                    serial: next,
+                    includeSerial: next.length > 0 ? true : previous.includeSerial,
+                  }));
+                }}
               />
               <span className="field__hint">13 characters max · {value.serial.length}/13</span>
             </div>

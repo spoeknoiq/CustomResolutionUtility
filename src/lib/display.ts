@@ -179,7 +179,7 @@ export function newPropertiesState(productId = '', resetId = ''): PropertiesStat
     resetId,
     idSerial: '0',
     name: '',
-    includeName: true,
+    includeName: false,
     includedName: false,
     serial: '',
     includeSerial: false,
@@ -345,8 +345,8 @@ export function applyPropertiesBackup(p: PropertiesState, backup: PropertiesBack
       maxPixelClock: backup.range.maxPixelClock,
       include: backup.range.include,
     };
-    if (isValidRangeLimits(r, 0) && !isBlankRange(r)) p.rangeLimits = r;
-    else p.rangeLimits = { vMin: BLANK, vMax: BLANK, hMin: BLANK, hMax: BLANK, maxPixelClock: BLANK, include: backup.range.include };
+    if (isValidRangeLimits(r, p.extRange ? 255 : 0) && !isBlankRange(r)) p.rangeLimits = r;
+    else p.rangeLimits = { ...p.rangeLimits, include: backup.range.include };
   }
   if (backup.extensions !== undefined) p.extensions = backup.extensions;
 }
@@ -358,28 +358,47 @@ function resetIncludes(p: PropertiesState): void {
 }
 
 export function fixIncludes(p: PropertiesState, slotsLeft: number): void {
-  let count = 0;
-  if (count >= slotsLeft) return;
+  if (slotsLeft <= 0) {
+    p.includeName = false;
+    p.includeSerial = false;
+    p.rangeLimits.include = false;
+    return;
+  }
 
-  if (p.rangeLimits.include && isValidRangeLimits(p.rangeLimits, p.extRange ? 255 : 0) && !isBlankRange(p.rangeLimits)) {
+  // Empty or invalid values cannot be encoded as descriptors: never claim they are included.
+  if (p.rangeLimits.include && !(isValidRangeLimits(p.rangeLimits, p.extRange ? 255 : 0) && !isBlankRange(p.rangeLimits))) {
+    p.rangeLimits.include = false;
+  }
+  if (p.includeName && !(isValidName(p.name) && p.name.trim().length > 0)) p.includeName = false;
+  if (p.includeSerial && !(isValidSerial(p.serial) && p.serial.trim().length > 0)) p.includeSerial = false;
+
+  let count = 0;
+  if (p.rangeLimits.include) {
     if (!p.includedRange) {
       resetIncludes(p);
       return;
     }
     count++;
-    if (count >= slotsLeft) return;
+    if (count >= slotsLeft) {
+      p.includeName = false;
+      p.includeSerial = false;
+      return;
+    }
   }
 
-  if (p.includeName && isValidName(p.name) && p.name.length > 0) {
+  if (p.includeName) {
     if (!p.includedName) {
       resetIncludes(p);
       return;
     }
     count++;
-    if (count >= slotsLeft) return;
+    if (count >= slotsLeft) {
+      p.includeSerial = false;
+      return;
+    }
   }
 
-  if (p.includeSerial && isValidSerial(p.serial) && p.serial.length > 0) {
+  if (p.includeSerial) {
     if (!p.includedSerial) {
       resetIncludes(p);
       return;
@@ -904,8 +923,16 @@ export function loadDisplay(input: LoadDisplayInput): DisplayState | null {
   if (override) {
     props = newPropertiesState('', input.displayId);
     props.extensions = BLANK;
-    if (input.backup) applyPropertiesBackup(props, input.backup);
+    // Start from the hardware EDID values so a legacy or corrupted override without
+    // CRU backup values still exposes the monitor's original name/serial/range.
+    props.idSerial = activeProps.idSerial;
+    props.name = activeProps.name;
+    props.serial = activeProps.serial;
+    props.rangeLimits = { ...activeProps.rangeLimits, include: false };
     readPropertiesInto(props, overrideData, true);
+    const overrideHasNoSerialId = overrideData[12] === 0 && overrideData[13] === 0 && overrideData[14] === 0 && overrideData[15] === 0;
+    if (overrideHasNoSerialId && activeProps.idSerial !== '0') props.idSerial = activeProps.idSerial;
+    if (input.backup) applyPropertiesBackup(props, input.backup);
     if (props.extensions === BLANK) props.extensions = overrideData[126];
   } else {
     props = clonePropertiesState(activeProps);

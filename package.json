@@ -1,13 +1,14 @@
 {
   "name": "CustomResolutionUtility",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Custom Resolution Utility interface",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "release": "node scripts/build-release.mjs",
+    "package": "node scripts/package-release.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "app": "tauri dev",

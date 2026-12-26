@@ -28,6 +28,8 @@ export interface RawRegistryMonitor {
   deviceId: string;
   deviceName: string;
   active: boolean;
+  /** Original hardware EDID restored from CRU's hardware backup, if available. */
+  hardwareEdid?: number[] | null;
   edid: number[] | null;
   overrideBlocks: number[][] | null;
   backup: RealBackup | null;

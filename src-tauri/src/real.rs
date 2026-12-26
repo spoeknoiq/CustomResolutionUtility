@@ -337,6 +337,7 @@ pub struct RawRegistryMonitor {
     pub device_name: String,
     pub active: bool,
     pub edid: Option<Vec<u8>>,
+    pub hardware_edid: Option<Vec<u8>>,
     pub override_blocks: Option<Vec<Vec<u8>>>,
     pub backup: Option<BackupData>,
 }
@@ -385,11 +386,26 @@ fn text_from_bytes(bytes: &[u8]) -> String {
     out
 }
 
+fn text_from_backup_sz(data: &[u8]) -> String {
+    let pairs = data.len() / 2;
+    let wide_like = pairs > 0 && data.chunks_exact(2).filter(|c| c[1] == 0).count() * 2 >= pairs;
+    if wide_like {
+        let units: Vec<u16> = data
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .take_while(|&c| c != 0)
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        text_from_bytes(data)
+    }
+}
+
 fn read_backup(override_key: HKEY) -> BackupData {
     let mut backup = BackupData::default();
 
     if let Some((_, data)) = query_raw(override_key, "") {
-        backup.old_name = Some(text_from_bytes(&data).chars().take(13).collect());
+        backup.old_name = Some(text_from_backup_sz(&data).chars().take(13).collect());
     }
 
     if let Some((_, data)) = query_raw(override_key, "CRU_Name") {
@@ -617,6 +633,46 @@ fn ensure_hardware_backup(display_id: &str, device_id: &str) {
     save_hardware_backups(&backups);
 }
 
+fn edid_device_id(block: &[u8]) -> Option<String> {
+    if block.len() < 128 {
+        return None;
+    }
+    let mfg = ((block[8] as u16) << 8) | block[9] as u16;
+    if mfg & 0x8000 != 0 {
+        return None;
+    }
+    let letters = [
+        ((mfg >> 10) & 0x1f) as u8,
+        ((mfg >> 5) & 0x1f) as u8,
+        (mfg & 0x1f) as u8,
+    ];
+    if letters.iter().any(|&value| !(1..=26).contains(&value)) {
+        return None;
+    }
+    let manufacturer: String = letters
+        .iter()
+        .map(|&value| (b'A' + value - 1) as char)
+        .collect();
+    let product = u16::from_le_bytes([block[10], block[11]]);
+    Some(format!("{manufacturer}{product:04X}"))
+}
+
+fn sync_cru_device_id(key: HKEY, block: &[u8]) -> Result<(), u32> {
+    match edid_device_id(block) {
+        Some(effective_id) => {
+            if query_string(key, "CRU_DeviceId").as_deref() == Some(effective_id.as_str()) {
+                return Ok(());
+            }
+            set_raw(key, "CRU_DeviceId", REG_SZ, &registry_sz_bytes(&effective_id))
+        }
+        None => match delete_value(key, "CRU_DeviceId") {
+            Ok(()) => Ok(()),
+            Err(code) if code == 2 || code == 3 => Ok(()),
+            Err(code) => Err(code),
+        },
+    }
+}
+
 fn edid_monitor_name(block: &[u8]) -> Option<String> {
     if block.len() < 128 {
         return None;
@@ -828,6 +884,7 @@ pub fn real_load_monitors() -> Result<Vec<RawRegistryMonitor>, String> {
     let root = open_key(ENUM_DISPLAY, KEY_READ | KEY_ENUMERATE_SUB_KEYS)
         .map_err(|code| format!("Cannot open HKLM\\{ENUM_DISPLAY} (error {code})."))?;
     let active = active_display_ids();
+    let hardware_backups = load_hardware_backups();
     let mut out = Vec::new();
 
     for display_id in enum_subkeys(root.0) {
@@ -873,16 +930,26 @@ pub fn real_load_monitors() -> Result<Vec<RawRegistryMonitor>, String> {
                         override_blocks = Some(blocks);
                     }
                 }
+                if let Some(blocks) = &override_blocks {
+                    if let Ok(write_key) = open_key(&override_path, KEY_READ | KEY_SET_VALUE) {
+                        let _ = sync_cru_device_id(write_key.0, &blocks[0]);
+                    }
+                }
                 backup = Some(read_backup(ov_key.0));
             }
 
             let key = format!("{}\\{}", display_id, device_id).to_lowercase();
+            let hardware_edid = hardware_backups
+                .get(&hardware_backup_key(&display_id, &device_id))
+                .map(|entry| entry.edid.clone())
+                .filter(|edid| edid.len() >= 128);
             out.push(RawRegistryMonitor {
                 display_id: display_id.clone(),
                 device_id: device_id.clone(),
                 device_name,
                 active: active.contains(&key),
                 edid,
+                hardware_edid,
                 override_blocks,
                 backup,
             });
@@ -906,6 +973,7 @@ pub fn real_load_monitors() -> Result<Vec<RawRegistryMonitor>, String> {
             device_name: "Default Monitor".into(),
             active: false,
             edid: None,
+            hardware_edid: None,
             override_blocks: None,
             backup: None,
         });
@@ -929,12 +997,8 @@ pub struct SavePlanDto {
 fn write_backup(key: HKEY, backup: &BackupData) -> Result<(), u32> {
     match &backup.old_name {
         Some(name) => {
-            let mut data: Vec<u8> = name
-                .chars()
-                .take(13)
-                .map(|c| if (c as u32) < 0x100 { c as u8 } else { b'?' })
-                .collect();
-            data.push(0);
+            let trimmed: String = name.chars().take(13).collect();
+            let data = registry_sz_bytes(&trimmed);
             set_raw(key, "", REG_SZ, &data)?;
         }
         None => {
@@ -955,7 +1019,7 @@ fn write_backup(key: HKEY, backup: &BackupData) -> Result<(), u32> {
     }
     if let Some(range) = &backup.range {
         let blank = range.v_min < 0 || range.v_max < 0 || range.h_min < 0 || range.h_max < 0 || range.max_pixel_clock < 0;
-        if blank || range.v_min > 255 || range.v_max > 255 || range.h_min > 255 || range.h_max > 255 || range.max_pixel_clock > 2550 {
+        if blank || range.v_min > 510 || range.v_max > 510 || range.h_min > 510 || range.h_max > 510 || range.max_pixel_clock > 2550 {
             set_raw(key, "CRU_Range_Limits", REG_BINARY, &[u8::from(range.include)])?;
         } else {
             let mut data = vec![u8::from(range.include)];
@@ -974,7 +1038,20 @@ fn write_backup(key: HKEY, backup: &BackupData) -> Result<(), u32> {
 
 #[tauri::command]
 pub fn real_apply_plan(plan: SavePlanDto) -> Result<String, String> {
-    let params_path = device_parameters_path(&plan.display_id, &plan.device_id);
+    let display_id = plan.display_id.trim();
+    let device_id = plan.device_id.trim();
+    let valid_component = |value: &str| {
+        !value.is_empty()
+            && !value.contains('\\')
+            && !value.contains('/')
+            && !value.contains('\0')
+            && value != "."
+            && value != ".."
+    };
+    if !valid_component(display_id) || !valid_component(device_id) {
+        return Err("Invalid monitor registry path.".into());
+    }
+    let params_path = device_parameters_path(display_id, device_id);
 
     if plan.delete {
         let key = match open_key(&params_path, KEY_SET_VALUE) {
@@ -989,33 +1066,12 @@ pub fn real_apply_plan(plan: SavePlanDto) -> Result<String, String> {
         delete_subtree(key.0, "EDID_OVERRIDE")
             .map_err(|code| format!("Cannot delete EDID_OVERRIDE (error {code}). Run as administrator."))?;
         drop(key);
-        restore_hardware_after_delete(&plan.display_id, &plan.device_id);
+        restore_hardware_after_delete(display_id, device_id);
         return Ok("deleted".into());
     }
 
     if plan.blocks.is_empty() || plan.blocks.len() > 8 || plan.blocks.iter().any(|b| b.len() != 128) {
         return Err("Invalid EDID block list.".into());
-    }
-
-    let display_id = plan.display_id.trim();
-    let id_bytes = display_id.as_bytes();
-    if id_bytes.len() == 7
-        && id_bytes[..3].iter().all(|c| c.is_ascii_uppercase())
-        && id_bytes[3..].iter().all(|c| c.is_ascii_hexdigit())
-    {
-        let base = &plan.blocks[0];
-        let mfg_raw = ((base[8] as u16) << 8) | base[9] as u16;
-        let c1 = (((mfg_raw >> 10) & 0x1f) as u8 + b'A' - 1) as char;
-        let c2 = (((mfg_raw >> 5) & 0x1f) as u8 + b'A' - 1) as char;
-        let c3 = ((mfg_raw & 0x1f) as u8 + b'A' - 1) as char;
-        let product = u16::from_le_bytes([base[10], base[11]]);
-        let expected = format!("{}{:04X}", format!("{c1}{c2}{c3}"), product);
-        if !display_id.eq_ignore_ascii_case(&expected) {
-            return Err(format!(
-                "Device ID {} is locked to the monitor hardware ID. The EDID identifies the monitor as {}; change the name, serial or resolutions instead.",
-                display_id, expected
-            ));
-        }
     }
 
     let override_path = format!("{params_path}\\EDID_OVERRIDE");
@@ -1024,9 +1080,9 @@ pub fn real_apply_plan(plan: SavePlanDto) -> Result<String, String> {
         .and_then(|ov| query_raw(ov.0, "0"))
         .is_some();
     if !had_override {
-        ensure_hardware_backup(&plan.display_id, &plan.device_id);
+        ensure_hardware_backup(display_id, device_id);
     }
-    let key = create_key(&override_path, KEY_SET_VALUE)
+    let key = create_key(&override_path, KEY_SET_VALUE | KEY_READ)
         .map_err(|code| format!("Cannot write EDID_OVERRIDE (error {code}). Run as administrator."))?;
 
     set_raw(key.0, "0", REG_BINARY, &plan.blocks[0])
@@ -1048,6 +1104,8 @@ pub fn real_apply_plan(plan: SavePlanDto) -> Result<String, String> {
     if let Some(backup) = &plan.backup {
         write_backup(key.0, backup).map_err(|code| format!("Cannot write CRU backup values (error {code})."))?;
     }
+    sync_cru_device_id(key.0, &plan.blocks[0])
+        .map_err(|code| format!("Cannot update CRU_DeviceId (error {code})."))?;
     if plan.permanent {
         set_raw(key.0, "CRU_ApplyMode", REG_BINARY, &[1])
             .map_err(|code| format!("Cannot write CRU_ApplyMode (error {code})."))?;
@@ -1061,7 +1119,7 @@ pub fn real_apply_plan(plan: SavePlanDto) -> Result<String, String> {
     drop(key);
 
     if let Some(name) = edid_monitor_name(&plan.blocks[0]) {
-        sync_friendly_name(&plan.display_id, &plan.device_id, &name);
+        sync_friendly_name(display_id, device_id, &name);
     }
 
     Ok("saved".into())
@@ -1618,4 +1676,25 @@ pub fn real_write_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
 #[tauri::command]
 pub fn real_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::edid_device_id;
+
+    #[test]
+    fn decodes_edid_device_id() {
+        let mut block = vec![0u8; 128];
+        block[8] = 0x4c;
+        block[9] = 0x2d;
+        block[10] = 0x67;
+        block[11] = 0x67;
+        assert_eq!(edid_device_id(&block).as_deref(), Some("SAM6767"));
+    }
+
+    #[test]
+    fn rejects_invalid_edid_device_id() {
+        assert_eq!(edid_device_id(&[0u8; 128]), None);
+        assert_eq!(edid_device_id(&[0u8; 4]), None);
+    }
 }

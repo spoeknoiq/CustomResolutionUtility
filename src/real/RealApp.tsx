@@ -679,7 +679,6 @@ function RealUi({
     }
     const next = result.draft;
     const properties = toDisplayProperties(next.properties);
-    properties.deviceId = state.displayId.toUpperCase();
     updateMonitor(monitorId, (m) => ({
       ...m,
       detailed: next.detailed,

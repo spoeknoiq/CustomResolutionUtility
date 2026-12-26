@@ -18,32 +18,31 @@ export function loadRealData(raws: RawRegistryMonitor[], mode?: 'temporary' | 'p
   const rawById: Record<string, RawRegistryMonitor> = {};
 
   for (const raw of raws) {
+    const baselineEdid =
+      raw.hardwareEdid && raw.hardwareEdid.length >= 128 ? raw.hardwareEdid : raw.edid;
     const state = loadDisplay({
       displayId: raw.displayId,
       deviceId: raw.deviceId,
       active: raw.active,
-      edid: raw.edid,
+      edid: baselineEdid,
       overrideBlocks: raw.overrideBlocks,
       backup: raw.backup,
     });
     if (!state) continue;
 
     const loadedData = stateToData(state.overrideData, state.overrideProps);
-    const hardwareId = raw.displayId.toUpperCase();
-    loadedData.properties.deviceId = hardwareId;
     let factoryData = stateToData(state.resetData, state.resetProps);
     if (state.override) {
       const factoryState = loadDisplay({
         displayId: raw.displayId,
         deviceId: raw.deviceId,
         active: raw.active,
-        edid: raw.edid,
+        edid: baselineEdid,
         overrideBlocks: null,
         backup: null,
       });
       if (factoryState) factoryData = stateToData(factoryState.resetData, factoryState.resetProps);
     }
-    factoryData.properties.deviceId = hardwareId;
     const props = loadedData.properties;
     const name = props.includeName && props.name ? props.name : '';
     const product = props.deviceId || state.deviceId;
